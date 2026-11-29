@@ -22,6 +22,7 @@ import {
   Unknown,
 } from "stepts"
 import { geom3ToBrep } from "./geom3-to-brep.ts"
+import { orientMirroredGeom } from "./orient-mirrored-geom.ts"
 import { applyColorChain } from "./color.ts"
 import {
   convertColorInputToStepColor,
@@ -156,7 +157,7 @@ export function jscadToStep(
     const { color: _color, ...brepGeom } = geom
     const faces = geom3ToBrep(
       repo,
-      brepGeom satisfies BrepGeom3Like,
+      orientMirroredGeom(brepGeom) satisfies BrepGeom3Like,
       options.mergeCoplanarFaces ?? true,
     )
     if (faces.length === 0) continue
