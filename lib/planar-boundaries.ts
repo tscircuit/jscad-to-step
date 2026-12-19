@@ -18,12 +18,11 @@ export function simpleBoundaries(
   const distance = (p: P2, a: P2, b: P2) => {
     const dx = b[0] - a[0],
       dy = b[1] - a[1]
+    const len2 = dx * dx + dy * dy
+    if (len2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1])
     const t = Math.max(
       0,
-      Math.min(
-        1,
-        ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy),
-      ),
+      Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2),
     )
     return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
   }

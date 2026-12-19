@@ -1,4 +1,5 @@
-import { scaleRgbChannels } from "./color-channel-scaling.ts"
+import jscad from "@jscad/modeling"
+import { clampChannel, scaleRgbChannels } from "./color-channel-scaling.ts"
 import type { StepColor } from "./color-channel-scaling.ts"
 
 export type StepColorInput = number[] | string
@@ -7,7 +8,8 @@ function convertRgbArrayToStepColor(color: number[]): StepColor | undefined {
   if (color.length < 3) return undefined
 
   const rgb = color.slice(0, 3).map((channel) => Number(channel))
-  const usesByteRange = rgb.some((channel) => channel > 1)
+  const rgba = color.slice(0, 4).map((channel) => Number(channel))
+  const usesByteRange = rgba.some((channel) => channel > 1)
   const scale = usesByteRange ? 255 : 1
 
   return scaleRgbChannels(rgb, scale)
@@ -15,6 +17,7 @@ function convertRgbArrayToStepColor(color: number[]): StepColor | undefined {
 
 function convertHexColorToStepColor(color: string): StepColor | undefined {
   const hex = color.trim().replace(/^#/, "")
+  if (!/^[\da-fA-F]+$/.test(hex)) return undefined
 
   if (hex.length === 3 || hex.length === 4) {
     const expanded = hex
@@ -28,7 +31,6 @@ function convertHexColorToStepColor(color: string): StepColor | undefined {
   if (hex.length !== 6 && hex.length !== 8) return undefined
 
   const rgbHex = hex.slice(0, 6)
-  if (!/^[\da-fA-F]{6}$/.test(rgbHex)) return undefined
 
   const channels = [
     parseInt(rgbHex.slice(0, 2), 16),
@@ -49,12 +51,19 @@ function convertFunctionalColorToStepColor(
     .split(",")
     .map((part) => part.trim())
     .slice(0, 3)
+  if (rawChannels.length < 3 || rawChannels.some((part) => part.length === 0)) {
+    return undefined
+  }
 
-  const channels = rawChannels.map((part) => Number(part.replace(/%$/, "")))
-  const usesPercent = rawChannels.some((part) => part.endsWith("%"))
-  const scale = usesPercent ? 100 : 255
+  const normalized: number[] = []
+  for (const part of rawChannels) {
+    const isPercent = part.endsWith("%")
+    const numeric = Number(isPercent ? part.slice(0, -1) : part)
+    if (!Number.isFinite(numeric)) return undefined
+    normalized.push(clampChannel(numeric / (isPercent ? 100 : 255)))
+  }
 
-  return scaleRgbChannels(channels, scale)
+  return normalized as StepColor
 }
 
 function convertCssColorToStepColor(color: string): StepColor | undefined {
@@ -63,12 +72,14 @@ function convertCssColorToStepColor(color: string): StepColor | undefined {
       Bun?: { color?: (input: string, outputFormat: string) => string | null }
     }
   ).Bun
-  if (typeof bun?.color !== "function") return undefined
+  if (typeof bun?.color === "function") {
+    const hex = bun.color(color, "hex")
+    if (hex) return convertHexColorToStepColor(hex)
+  }
 
-  const hex = bun.color(color, "hex")
-  if (!hex) return undefined
-
-  return convertHexColorToStepColor(hex)
+  const jscadRgb = jscad.colors.colorNameToRgb(color.trim().toLowerCase())
+  if (!jscadRgb) return undefined
+  return scaleRgbChannels(jscadRgb, 1)
 }
 
 export function convertColorInputToStepColor(
